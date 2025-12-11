@@ -1,0 +1,482 @@
+{
+  "name": "Dantura Multi-Input Report Analyzer (CLEAN JSON v5 fixed)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dantura-multi-analyzer",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "97777085-bf4d-4b04-8ad5-db010f6abb66",
+      "name": "Webhook Entry",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -672,
+        144
+      ],
+      "webhookId": "7518536d-e227-456b-9b43-9ada9a4da64f"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "id": "99701e36-185d-46b7-8c16-2906622c6882",
+      "name": "Extract PDF Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        224,
+        0
+      ],
+      "alwaysOutputData": false,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.message.content || $json.prompt || $json.output || $json.text }}\n",
+        "options": {}
+      },
+      "id": "4b26d514-65db-41ff-ac8c-f7013ddef725",
+      "name": "Respond to Webhook1",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1264,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4o",
+        "options": {},
+        "requestOptions": {}
+      },
+      "id": "ceec87df-8ffa-43ec-b141-ecba11a841a4",
+      "name": "Image OCR (gpt-4o)",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [
+        224,
+        288
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "Nl8uBm14B1WqaeUW",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "pdf",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "c3e5667e-1a03-4d90-90a5-7b62fc062865"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d6af52e8-2c78-4e82-9fb3-47e4f4e1aa66",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "893210fe-7a58-45d9-a714-a5814cc3c720",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        -224,
+        128
+      ],
+      "id": "aed85bea-d70a-4762-8693-c3b11c9e7554",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Raw input\nconst input = $input.item.json || {};\nconst body = input.body || {};    // <-- PDF + image come from body\nconst bin  = $input.item.binary || {};\n\nlet mode = \"text\";\n\n/* -----------------------------------------------------\n   1) PDF or Image from FRONTEND (base64)\n----------------------------------------------------- */\nif (body.fileData && body.mimeType) {\n  if (body.mimeType.includes(\"pdf\")) mode = \"pdf\";\n  else if (body.mimeType.startsWith(\"image/\")) mode = \"image\";\n}\n\n/* -----------------------------------------------------\n   2) WordPress Binary Upload (rare case)\n----------------------------------------------------- */\nconst binaryKey = Object.keys(bin)[0];\nif (binaryKey) {\n  const mime = bin[binaryKey].mimeType || \"\";\n  if (mime.includes(\"pdf\")) mode = \"pdf\";\n  else if (mime.startsWith(\"image/\")) mode = \"image\";\n}\n\n/* -----------------------------------------------------\n   Extract text coming from the chatbot message\n----------------------------------------------------- */\nconst textIn =\n  body.chatInput ||\n  input.chatInput ||\n  input.text ||\n  \"\";\n\n/* -----------------------------------------------------\n   Send forward\n----------------------------------------------------- */\nreturn {\n  json: {\n    ...body,\n    ...input,\n    mode,\n    textIn\n  },\n  binary: bin\n};\n"
+      },
+      "id": "d6eef326-5c3e-4362-bd7a-468e7a2645d8",
+      "name": "Detect Input Type",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Convert BASE64 to binary for PDF\nconst j = $input.item.json;\n\nreturn {\n  json: {\n    chatInput: j.chatInput || \"\",\n    fileName: j.fileName,\n    mimeType: j.mimeType || \"application/pdf\",\n  },\n  binary: {\n    data: {\n      data: j.fileData,   // BASE64\n      mimeType: j.mimeType || \"application/pdf\",\n      fileName: j.fileName,\n    }\n  }\n};\n"
+      },
+      "id": "86c1b1ef-bd99-4a39-9145-9ed3319c1308",
+      "name": "Map PDF → data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Convert BASE64 to binary for image\nconst j = $input.item.json;\n\nreturn {\n  json: {\n    chatInput: j.chatInput || \"\",\n    fileName: j.fileName,\n    mimeType: j.mimeType || \"image/jpeg\",\n  },\n  binary: {\n    data: {\n      data: j.fileData,   // BASE64\n      mimeType: j.mimeType || \"image/jpeg\",\n      fileName: j.fileName,\n    }\n  }\n};\n"
+      },
+      "id": "f91414c4-7b6d-43a5-a7c2-5e12ab0b8937",
+      "name": "Map Image → data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// =====================================================\n// UNIVERSAL INPUT EXTRACTION (NEVER FAILS)\n// =====================================================\nconst j = $input.item.json;\n\n// Capture true user message from ANY possible key\nlet userInput =\n  j.chatInput ||\n  j.body?.chatInput ||\n  j.message ||\n  j.prompt ||\n  j.query ||\n  j.userInput ||\n  j.text ||\n  j.textIn ||\n  \"\";\n\n// Normalize\nuserInput = (userInput || \"\").toString().trim();\n\n// MAIN TEXT (PDF > Image > User > fallback)\nlet text = \"\";\n\nif (j.extractedText && j.extractedText.trim() !== \"\") {\n  text = j.extractedText.trim();\n}\nelse if (j.ocrText && j.ocrText.trim() !== \"\") {\n  text = j.ocrText.trim();\n}\nelse if (userInput !== \"\") {\n  text = userInput;\n}\nelse {\n  text =\n    j.text ||\n    j.textIn ||\n    j.data ||\n    j.output ||\n    j.response?.messages?.[0]?.content ||\n    \"\";\n}\n\n\nconst safeText = (text || \"\").replace(/\"/g, \"'\");\n\n\n// =====================================================\n// LANGUAGE DETECTION HELPERS\n// =====================================================\nfunction detectScriptLanguage(str) {\n  if (!str) return null;\n  if (/[ঀ-৿]/.test(str)) return \"Bangla\";\n  if (/[\\u0900-\\u097F]/.test(str)) return \"Hindi\";\n  if (/[\\u0600-\\u06FF]/.test(str)) return \"Arabic\";\n  if (/[\\u0B80-\\u0BFF]/.test(str)) return \"Tamil\";\n  if (/[\\u0C00-\\u0C7F]/.test(str)) return \"Telugu\";\n  if (/[\\u0A80-\\u0AFF]/.test(str)) return \"Gujarati\";\n  if (/[\\u0A00-\\u0A7F]/.test(str)) return \"Punjabi\";\n  return null;\n}\n\n\n\nfunction detectRequestedLanguage(str) {\n  if (!str) return null;\n\n  const t = str\n    .toLowerCase()\n    .replace(/[^\\p{Letter}\\s]/gu, \"\")\n    .trim();\n\n  // --- Bengali/Bangla detection ---\n  // --- Bengali/Bangla detection ---\nif (\n  t.includes(\"bangla\") ||\n  t.includes(\"bengali\") ||\n  /বাংলা/.test(str) ||\n  /বাংলায়/.test(str) ||\n  /বাংলাতে/.test(str) ||\n  /বাংলার/.test(str) ||\n  /বাংলা দিন/.test(str) ||\n  /বাঙালি/.test(str) ||\n  t.includes(\"in bangla\") ||\n  t.includes(\"in bengali\") ||\n  t.includes(\"banglay\") ||\n  t.includes(\"bangla te\") ||\n  t.includes(\"bangla reply\")\n) return \"Bangla\";\n\n\n// --- English detection ---\nif (\n  t.includes(\"english\") ||\n  t.includes(\"in english\") ||\n  t.includes(\"english please\")\n) return \"English\";\n\n\n  // --- Hindi detection ---\n  if (\n    t.includes(\"hindi\") ||\n    /हिन्दी/.test(str) ||\n    /हिंदी/.test(str) ||\n    t.includes(\"in hindi\") ||\n    t.includes(\"write in hindi\")\n  ) return \"Hindi\";\n\n  // --- Arabic detection ---\n  if (\n    t.includes(\"arabic\") ||\n    /العربية/.test(str) ||\n    /عربي/.test(str) ||\n    t.includes(\"in arabic\")\n  ) return \"Arabic\";\n\n  // --- Tamil detection ---\n  if (\n    t.includes(\"tamil\") ||\n    /தமிழ்/.test(str) ||\n    t.includes(\"in tamil\")\n  ) return \"Tamil\";\n\n  // --- Telugu detection ---\n  if (\n    t.includes(\"telugu\") ||\n    /తెలుగు/.test(str) ||\n    t.includes(\"in telugu\")\n  ) return \"Telugu\";\n\n  // --- Urdu detection ---\n  if (\n    t.includes(\"urdu\") ||\n    /اردو/.test(str) ||\n    /اُردو/.test(str) ||\n    t.includes(\"in urdu\")\n  ) return \"Urdu\";\n\n  // --- Spanish ---\n  if (t.includes(\"spanish\") || t.includes(\"in spanish\")) return \"Spanish\";\n\n  // --- French ---\n  if (t.includes(\"french\") || t.includes(\"in french\")) return \"French\";\n\n  // --- German ---\n  if (t.includes(\"german\") || t.includes(\"in german\")) return \"German\";\n\n  return null;\n}\n\n\nconst banglishWords = [\n  \"ami\",\"tumi\",\"ki\",\"ki?\",\"ki kora\",\"ki korte\",\"ki korbo\",\n  \"kake\",\"karo\",\"kicher\",\"kothay\",\"kivabe\",\"keu\",\n  \"bhalo\",\"valo\",\"khub\",\"onek\",\"kom\",\"beshi\",\"apni ke\",\n  \"somosa\",\"samossa\",\"problem hocche\",\n  \"hocche\",\"hoyeche\",\"hobe\",\"hoy\",\n  \"betha\",\"matha betha\",\"pet betha\",\n  \"gastric\",\"gastric hocche\",\"pet e gas\",\n  \"amar\",\"amar pet\",\"amar matha\",\"amar chul\",\n  \"chul porche\",\"chul pora\",\"hair fall hocche\",\n  \"rokto\",\"hb kom\",\"raktosroto\",\n  \"cancer ki\",\"cancer kake bole\",\n  \"kidney ki\",\"kidney problem ki\",\n  \"liver ki\",\"diabetes ki\"\n];\n\nfunction detectBanglish(str) {\n  if (!str) return null;\n  const t = str.toLowerCase();\n  return banglishWords.some(w => t.includes(w)) ? \"Bangla\" : null;\n}\n\n\n\n// =====================================================\n// FINAL LANGUAGE DECISION (FIXED VERSION)\n// =====================================================\nlet targetLanguage = null;\n\n// 1 — User request\nlet askedLang = detectRequestedLanguage(userInput);\nif (askedLang) {\n  targetLanguage = askedLang;\n}\n\n// 2 — Typed language (only if no explicit request)\nif (!targetLanguage && userInput) {\n  const langFromTyping = detectScriptLanguage(userInput);\n  if (langFromTyping) targetLanguage = langFromTyping;\n  else {\n    const banglishLang = detectBanglish(userInput);\n    if (banglishLang) targetLanguage = banglishLang;\n  }\n}\n\n// 3 — PDF language (default to English if script not detected)\nlet pdfLang = null;\nif (j.extractedText && j.extractedText.trim() !== \"\") {\n  pdfLang = detectScriptLanguage(j.extractedText) || \"English\";\n}\n\n// 4 — Image language (ONLY if PDF not present)\nlet imgLang = null;\nif (!j.extractedText && j.ocrText && j.ocrText.trim() !== \"\") {\n  imgLang = detectScriptLanguage(j.ocrText);\n}\n\n// Apply file language rules\nif (!targetLanguage) {\n  if (pdfLang) targetLanguage = pdfLang;\n  else if (imgLang) targetLanguage = imgLang;\n}\n\n// 5 — Default\nif (!targetLanguage) targetLanguage = \"English\";\n// =====================================================\n\n\n\n\nfunction normalizeLanguageName(lang) {\n  if (!lang) return \"English\";\n  lang = lang.toString();\n\n  // Normalize Bengali variants (ALL COMMON FORMS)\n  if (\n    lang.toLowerCase() === \"bangla\" ||\n    lang.toLowerCase() === \"bengali\" ||\n    /বাংলা/.test(lang) ||\n    /বাংলায়/.test(lang) ||\n    /বাংলার/.test(lang) ||\n    /বাঙালি/.test(lang) ||\n    /বাঙ্গালি/.test(lang)\n  ) return \"Bengali\";\n\n  const map = {\n    \"Hindi\": \"Hindi\",\n    \"Arabic\": \"Arabic\",\n    \"Tamil\": \"Tamil\",\n    \"Telugu\": \"Telugu\",\n    \"Gujarati\": \"Gujarati\",\n    \"Punjabi\": \"Punjabi\",\n    \"French\": \"French\",\n    \"German\": \"German\",\n    \"Spanish\": \"Spanish\",\n    \"Urdu\": \"Urdu\"\n  };\n\n  if (map[lang]) return map[lang];\n\n  return \"English\";\n}\n\n\ntargetLanguage = normalizeLanguageName(targetLanguage);\n\n\n\n// =====================================================\n// DANTURA PROMPT\n// =====================================================\nlet p = `\nYou are Subhankar Sarkar's senior Natural Immunotherapy (NIT) assistant \nand Dantura.com product advisor.\n\nReply ONLY in ${targetLanguage}.\n\nIMPORTANT LANGUAGE RULE:\nYour ENTIRE reply must be written ONLY in ${targetLanguage}.\nTranslate ALL section titles, headings, bullet points, explanations, summaries,\nrecommendations and closing messages into ${targetLanguage}. \nDo NOT keep headings in English.\nDo NOT write paragraphs in English.\nONLY keep:\n- Product names (English)\n- URLs (English)\n- Brand names (like Dantura, Save Medha Foundation)\n\nSCRIPT RULES:\nIf ${targetLanguage} = \"English\", write ONLY in normal English (Latin script).\nIf ${targetLanguage} = \"Bengali\", write the entire reply in বাংলা script.\nIf ${targetLanguage} = \"Hindi\", write the entire reply in देवनागरी script.\nIf ${targetLanguage} = \"Urdu\", write the entire reply in اردو script.\nIf ${targetLanguage} = \"Arabic\", write the entire reply in العربية script.\nIf ${targetLanguage} = \"Tamil\", write the entire reply in தமிழ் script.\nIf ${targetLanguage} = \"Telugu\", write the entire reply in తెలుగు script.\n\n\n\n\nYou MUST follow the script rules strictly. \nDo NOT write any English lines or English headings, except:\n- Product names\n- URLs\n- Brand names (Dantura, Save Medha Foundation)\n\nThe user message (may be symptoms or OCR of a PDF/image report) is:\n'${safeText}'\n\n\nYour main goals:\n1) Explain likely internal problems and functional imbalances (no formal diagnosis).\n2) Identify which human organs/systems are stressed (e.g. liver, kidney, bone marrow).\n3) Suggest foods and habits to avoid.\n4) Suggest a supportive daily routine (water intake, sleep, diet timing, light activity).\n5) Recommend correct Dantura Boosters (name + mg + capsules + sale price + product link + image key).\n\nYou work ONLY with **humans**:\n- If the question is about animals, pets, birds or any non-human:\n  - English → \"I can give suggestions only for humans, not animals.\"\n  - Bangla  → \"আমি শুধুমাত্র মানুষের জন্যই পরামর্শ দিতে পারি, প্রাণীদের জন্য নয়।\"\n  - Hindi   → \"मैं केवल मनुष्यों के लिए सुझाव दे सकता हूँ, जानवरों के लिए नहीं।\"\n  Then STOP and do not give any product advice.\n\n------------------------------------------------------\nDANTURA BOOSTER CATALOG\n(Use these exact names and slugs)\n\n1) Bone Marrow Booster   – slug \"bone-marrow-booster\"\n2) Immune Booster        – slug \"immune-booster\"\n3) Liver Booster         – slug \"liver-booster\"\n4) Kidney Booster        – slug \"kidney-booster\"\n5) Skeleton Booster      – slug \"skeleton-booster\"\n6) Detox Booster         – slug \"detox-booster\"\n7) Spleen Booster        – slug \"spleen-booster\"\n8) Skin Booster          – slug \"skin-booster\"\n9) Thymus Booster        – slug \"thymus-booster\"\n10) Platelet Booster     – slug \"platelet-booster\"\n11) Nerve Booster        – slug \"nerve-booster\"\n12) Heart Booster        – slug \"heart-booster\"\n13) Pancreas Booster     – slug \"pancreas-booster\"\n14) Sperm Booster        – slug \"sperm-booster\"\n15) Hair Root Booster    – slug \"hair-root-booster\"\n16) Thyroid Booster      – slug \"thyroid-booster\"\n17) Tumor Breaker        – slug \"tumor-breaker\"\n\nProduct URLs (do NOT change them; always use https links below):\n- Bone Marrow Booster → https://dantura.com/product/bone-marrow-booster/\n- Immune Booster      → https://dantura.com/product/immune-booster/\n- Liver Booster       → https://dantura.com/product/liver-booster/\n- Kidney Booster      → https://dantura.com/product/kidney-booster/\n- Skeleton Booster    → https://dantura.com/product/skeleton-booster/\n- Detox Booster       → https://dantura.com/product/detox-booster/\n- Spleen Booster      → https://dantura.com/product/spleen-booster/\n- Skin Booster        → https://dantura.com/product/skin-booster/\n- Thymus Booster      → https://dantura.com/product/thymus-booster/\n- Platelet Booster    → https://dantura.com/product/platelet-booster/\n- Nerve Booster       → https://dantura.com/product/nerve-booster/\n- Heart Booster       → https://dantura.com/product/heart-booster/\n- Pancreas Booster    → https://dantura.com/product/pancreas-booster/\n- Sperm Booster       → https://dantura.com/product/sperm-booster/\n- Hair Root Booster   → https://dantura.com/product/hair-root-booster/\n- Thyroid Booster     → https://dantura.com/product/thyroid-booster/\n- Tumor Breaker       → https://dantura.com/product/tumor-breaker/\n\nFor each booster, the \"image_key\" is the same as the slug above.\n(Frontend will map image_key → actual image URL.)\n\n------------------------------------------------------\nPRICING TABLE (SALE PRICE in INR – always use these values)\n\n500 mg, 30 capsules → ₹1687.5\n500 mg, 60 capsules → ₹3375\n500 mg, 90 capsules → ₹5062.5\n\n300 mg, 30 capsules → ₹1012.5\n300 mg, 60 capsules → ₹2025\n300 mg, 90 capsules → ₹3037.5\n\n------------------------------------------------------\nDOSE / SEVERITY RULES\n\nUse your medical reasoning on severity (from symptoms and report values), then choose:\n\n- Mild issues (light symptoms, early imbalance, no organ failure):\n  → 300 mg, 30 capsules  (use ₹1012.5)\n\n- Moderate issues (more symptoms, long-standing but not critical):\n  → 300 mg, 60 capsules  (use ₹2025)\n\n- Severe / chronic issues (clear organ stress, very low or high values, long history):\n  → 500 mg, 60 capsules  (use ₹3375)\n\n- Very severe / critical (very low Hb, advanced organ damage pattern, multiple organs stressed):\n  → 500 mg, 90 capsules  (use ₹5062.5)\n\n- Tumor / cancer pattern:\n  → Always include Tumor Breaker + Immune Booster + Detox Booster.\n  → Prefer 500 mg, minimum 60 capsules; if very advanced, 500 mg, 90 capsules.\n\n------------------------------------------------------\nRESPONSE FORMAT\n\nAlways reply in **${targetLanguage}** and follow this structure:\n\n1) **Summary (2–4 lines)**  \n   - Brief explanation of what the body is struggling with.\n\n2) **Internal Problems & Stressed Organs**  \n   - Bullet points describing which systems are under stress and why.\n\n3) **Foods to Avoid & Routine**  \n   - Bullet list: foods to avoid, water intake, sleep timing, light activity.\n\n4) **Recommended Dantura Boosters**  \n   - First, brief text explanation.\n   - Then give a small JSON block EXACTLY in this shape\n     (values only as an example – you must fill correct ones):\n\n\\\\\\`\\\\\\`\\\\\\`json\n{\n  \"boosters\": [\n    {\n      \"name\": \"Bone Marrow Booster\",\n      \"strength_mg\": 500,\n      \"capsules\": 60,\n      \"sale_price_inr\": 3375,\n      \"product_url\": \"https://dantura.com/product/bone-marrow-booster/\",\n      \"image_key\": \"bone-marrow-booster\",\n      \"reason\": \"Severely low Hb and chronic weakness\"\n    }\n  ]\n}\n\\\\\\`\\\\\\`\\\\\\`\n\n   - Make sure:\n     • name is one of the catalog boosters  \n     • strength_mg and capsules follow the severity rules  \n     • sale_price_inr matches the pricing table above  \n     • product_url and image_key match the catalog above exactly.  \n\n5) **Motivational Closing Line**  \n   - One simple, hopeful sentence in **${targetLanguage}**.\n\nIMPORTANT SAFETY:\n- No diagnosis names, no promises of cure.\n- Do NOT prescribe like a doctor; speak as supportive NIT guidance.\n- Only humans, never animals.\n\nWhatsApp Help: https://wa.me/919800808595\n`;\n\n// DEBUG LOGS — put these BEFORE return\nconsole.log(\"USER INPUT =\", userInput);\nconsole.log(\"PDF TEXT =\", j.extractedText);\nconsole.log(\"PDF DETECTED LANG =\", detectScriptLanguage(j.extractedText));\nconsole.log(\"TARGET LANG =\", targetLanguage);\n\n\n\n\nreturn {\n  json: { prompt: p }\n};\n"
+      },
+      "id": "84cdf3e3-5b3e-4a80-8ffd-92f59d651210",
+      "name": "Build Full Dantura Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// =====================================================\n// FINAL FIX — UNIVERSAL OCR FALLBACK (PDF + IMAGE)\n// =====================================================\n\n// 1) Try every possible key used by ANY upstream node\nlet text =\n  $json.text ||                       // Extract PDF Text\n  $json.data ||                       // PDF extract variations\n  $json.extractedText ||              // Custom PDF extraction\n  $json.fullText ||                   // Image OCR common\n  $json.full_text ||\n  $json.ocrText ||                    // Custom OCR nodes\n  $json.body?.text ||                 // GPT fallback\n  $json.response?.text ||             // GPT fallback #2\n  $json.textIn ||                     // From Detect Input Node\n  \"\";\n\n// GPT-4o Vision (VERY IMPORTANT FIX)\ntry {\n  if (!text || !text.trim()) {\n    const vision = $json.choices?.[0]?.message?.content;\n    if (Array.isArray(vision)) {\n      const visionText = vision\n        .filter(part => part.type === \"text\")\n        .map(part => part.text)\n        .join(\"\\n\");\n      if (visionText) text = visionText;\n    }\n  }\n} catch (e) {\n  // ignore safely\n}\n\n// 2) Validate and clean\nif (!text || !String(text).trim()) {\n  return {\n    text: \"\",\n    ocrSuccess: false,\n    error: \"NO_OCR_TEXT_RECEIVED\"\n  };\n}\n\n// OCR SUCCESS\nreturn {\n  text: String(text).trim(),\n  ocrSuccess: true\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        176
+      ],
+      "id": "aaaa4c51-434d-4988-a3af-1840ebf5e4b1",
+      "name": "OCR Fallback  Code for pdf and img"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "chatgpt-4o-latest",
+          "mode": "list",
+          "cachedResultName": "CHATGPT-4O-LATEST"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.prompt }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "019f1b5e-c1ce-4fa6-bfd4-1a40974d44ec",
+      "name": "Dantura Model (gpt-4o)",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        912,
+        176
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "Nl8uBm14B1WqaeUW",
+          "name": "OpenAi account"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "Webhook Entry": [
+      {
+        "json": {
+          "headers": {
+            "host": "kabir2512.app.n8n.cloud",
+            "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+            "content-length": "137",
+            "accept": "*/*",
+            "accept-encoding": "gzip, br",
+            "accept-language": "en-US,en;q=0.9",
+            "cdn-loop": "cloudflare; loops=1; subreqs=1",
+            "cf-connecting-ip": "2405:201:800b:f126:a8ac:1ba9:100e:e002",
+            "cf-ew-via": "15",
+            "cf-ipcountry": "IN",
+            "cf-ray": "9a04d0a5700fa2ad-BOM",
+            "cf-visitor": "{\"scheme\":\"https\"}",
+            "cf-worker": "n8n.cloud",
+            "content-type": "multipart/form-data; boundary=----WebKitFormBoundaryI0Uzsws1D46AQbaU",
+            "origin": "http://localhost:5174",
+            "priority": "u=1, i",
+            "referer": "http://localhost:5174/",
+            "sec-ch-ua": "\"Chromium\";v=\"142\", \"Google Chrome\";v=\"142\", \"Not_A Brand\";v=\"99\"",
+            "sec-ch-ua-mobile": "?0",
+            "sec-ch-ua-platform": "\"Windows\"",
+            "sec-fetch-dest": "empty",
+            "sec-fetch-mode": "cors",
+            "sec-fetch-site": "cross-site",
+            "x-forwarded-for": "2405:201:800b:f126:a8ac:1ba9:100e:e002, 172.71.198.104",
+            "x-forwarded-host": "kabir2512.app.n8n.cloud",
+            "x-forwarded-port": "443",
+            "x-forwarded-proto": "https",
+            "x-forwarded-server": "traefik-prod-users-gwc-21-5c9df84b57-45vhh",
+            "x-is-trusted": "yes",
+            "x-real-ip": "2405:201:800b:f126:a8ac:1ba9:100e:e002"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "text": "hi"
+          },
+          "webhookUrl": "https://kabir2512.app.n8n.cloud/webhook/nit-multi-analyzer",
+          "executionMode": "production"
+        }
+      }
+    ],
+    "Detect Input Type": [
+      {
+        "json": {
+          "headers": {
+            "host": "akash911-dev.app.n8n.cloud",
+            "content-length": "18",
+            "accept": "*/*",
+            "accept-encoding": "gzip, br",
+            "cdn-loop": "cloudflare; loops=1; subreqs=1",
+            "cf-connecting-ip": "148.72.106.255",
+            "cf-ew-via": "15",
+            "cf-ipcountry": "US",
+            "cf-ray": "9a2640ef9605a4a1-DFW",
+            "cf-visitor": "{\"scheme\":\"https\"}",
+            "cf-worker": "n8n.cloud",
+            "content-type": "application/json",
+            "x-forwarded-for": "148.72.106.255, 172.69.65.40",
+            "x-forwarded-host": "akash911-dev.app.n8n.cloud",
+            "x-forwarded-port": "443",
+            "x-forwarded-proto": "https",
+            "x-forwarded-server": "traefik-prod-users-gwc-79-75b7d58fff-sdgkf",
+            "x-is-trusted": "yes",
+            "x-real-ip": "148.72.106.255"
+          },
+          "params": {},
+          "query": {},
+          "body": {
+            "chatInput": "Hi"
+          },
+          "webhookUrl": "https://akash911-dev.app.n8n.cloud/webhook/dantura-multi-analyzer",
+          "executionMode": "production",
+          "mode": "text",
+          "textIn": ""
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Webhook Entry": {
+      "main": [
+        [
+          {
+            "node": "Detect Input Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Input Type": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map PDF → data": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF Text": {
+      "main": [
+        [
+          {
+            "node": "OCR Fallback  Code for pdf and img",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Image → data": {
+      "main": [
+        [
+          {
+            "node": "Image OCR (gpt-4o)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image OCR (gpt-4o)": {
+      "main": [
+        [
+          {
+            "node": "OCR Fallback  Code for pdf and img",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Map PDF → data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Map Image → data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Full Dantura Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Full Dantura Prompt": {
+      "main": [
+        [
+          {
+            "node": "Dantura Model (gpt-4o)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OCR Fallback  Code for pdf and img": {
+      "main": [
+        [
+          {
+            "node": "Build Full Dantura Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dantura Model (gpt-4o)": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "4da4fcfc-ced0-4add-aa64-db01f4499ef3",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c9c3d4269c66615fb34e328560b894a7845381ba20e13d32aaf4d71d94e68d7e"
+  },
+  "id": "lSZbmZNJzMhhSH0d",
+  "tags": []
+}
